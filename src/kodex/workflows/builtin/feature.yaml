@@ -1,0 +1,46 @@
+name: feature
+description: Plan, implement, test, document and review a feature
+tasks:
+  - id: plan
+    role: planner
+    title: Plan the change
+    objective: |
+      Read the relevant code and write a step-by-step implementation plan for this request:
+      {{prompt}}
+      Name the files to change, the interfaces involved, the tests to add and the risks.
+    expected_output: A numbered plan with files, interfaces, tests and risks.
+  - id: implement
+    role: implementer
+    title: Implement the feature
+    objective: |
+      Implement this request, following the plan from the planning task and the project's conventions:
+      {{prompt}}
+    expected_output: What changed, file by file, and the build or test results.
+    completion_criteria: The code builds and the existing tests pass.
+    depends_on: [plan]
+  - id: tests
+    role: tester
+    title: Add tests
+    objective: |
+      Add focused tests for the behaviour introduced for this request, including edge cases and error paths:
+      {{prompt}}
+    expected_output: The tests added and the full test results.
+    completion_criteria: The new tests pass together with the existing ones.
+    depends_on: [implement]
+  - id: docs
+    role: docs
+    title: Update the documentation
+    objective: |
+      Update the README, docs or docstrings affected by this change, if any:
+      {{prompt}}
+      Change nothing if the documentation is already accurate.
+    expected_output: The documentation changed, or why none was needed.
+    depends_on: [implement]
+  - id: review
+    role: reviewer
+    title: Review the change
+    objective: |
+      Review the complete change made for this request: {{prompt}}
+      Look for bugs, missing tests, security issues and inconsistencies with the plan.
+    expected_output: Findings by severity with file and line, or a statement that the change is ready.
+    depends_on: [tests, docs]

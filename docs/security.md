@@ -1,0 +1,52 @@
+# Security model
+
+Kodex treats the model as untrusted. Everything the model proposes passes through code it cannot influence.
+
+## Trust boundaries
+
+| Source | Treated as | Notes |
+|---|---|---|
+| Admin policy (`/etc/kodex/policy.yaml`, `%ProgramData%\kodex\policy.yaml`) | Trusted, highest precedence | Applied after every other source and can only tighten. An invalid policy stops Kodex (fails closed) |
+| User config `~/.kodex/config.yaml` | Trusted | Only place that can loosen policy (`trusted_commands`, `allow_root`, profile), within the admin policy |
+| Shared config bundles (`kodex config sync`) | Reviewed by the user | Only providers, routes, fallbacks and the default model. They are shown before being applied, never applied automatically, never contain secrets, and are fetched over https only |
+| CLI flags, interactive approvals | Trusted | Approvals are scoped: once, or "this exact command / file edits for this session" |
+| Project `.kodex/config.yaml` | Semi-trusted | May set build/test commands and ignore patterns, add denied commands, and choose a *stricter* profile. Cannot add trusted commands or providers. |
+| MCP servers (`mcp_servers` in user config) | Trusted to run, untrusted output | Started only from user config, never from a repository. Every call is policy-checked; results are labelled untrusted data |
+| Skills | Guidance only | Built-in, user and repository skills add prompt text. Their commands are never trusted and repository skills are untrusted content |
+| `KODEX.md` | Guidance only | Sent to the model labelled as guidance that cannot change permissions |
+| File contents, command output, tool results | Untrusted data | Prompt-injection text has no path to the policy engine |
+
+## Enforcement points
+
+* **Workspace boundary.** Every path is resolved after following symlinks and must stay under the workspace root. `.git/` cannot be written. The scanner never follows symlinks.
+* **Command policy.** Commands are split on `&&`, `||`, `;`, `|`, `&` and newlines. Command substitutions and inline shell scripts are classified recursively. A whole command takes the risk of its riskiest part. Risk levels: read < project < write < unknown < git-mutation < package-install < network < destructive < system < privilege. Some patterns are always denied (`rm -rf /`, `mkfs`, `shutdown`, fork bombs, …), on top of `execution.denied_commands`.
+* **Not elevated.** If Kodex runs as root or Administrator, shell execution is denied unless `execution.allow_root: true`.
+* **Process control.** Commands run in their own process group (POSIX) or process group / `taskkill /T` (Windows), with a timeout, closed stdin, head-and-tail-bounded output, and a kill on cancel.
+* **Environment scrubbing.** Child processes get no variables that look like credentials (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, …) and no `KODEX_*` variables. `execution.pass_env` opts specific variables back in.
+* **Secrets.** Files that look like secrets (`.env`, `*.pem`, `id_rsa`, `credentials.json`, `*.tfvars`, …) are excluded from search and need approval to read (denied in read-only). They are never written. Configured key values and common token formats are redacted from tool output, persisted events and diagnostic exports.
+* **File safety.** A file must be read before it is modified, and must be unchanged since that read. The original content is snapshotted, so rollback is exact and refuses to overwrite later user edits.
+* **Network.** Kodex makes no outbound connections except to configured model endpoints and, only if you opt in with `privacy.external_network: ask`, to web pages you approve one request at a time through `fetch_url`. `privacy.allowed_hosts` can limit those pages. Pages on private, loopback or link-local addresses are refused unless that host is listed (a DNS rebinding between the check and the request is a residual risk, so keep the list tight for internal hosts). Redirects are checked hop by hop, and responses are capped and labelled untrusted. httpx does not read proxy environment variables (`trust_env=False`), so private endpoints are never routed through ambient proxies. Network commands are approval-gated.
+* **Local API.** Binds to loopback by default. Every request needs a 256-bit bearer token, stored in `~/.kodex/runtime.json` with mode 0600. A Host-header allowlist blocks DNS rebinding. Binding to non-loopback addresses needs `--allow-remote` plus TLS (`--tls-cert`/`--tls-key`), or `--insecure` when a TLS proxy sits in front. Settings written through `PATCH /api/config` are limited to the permission profile, command lists, plan approval, agent routes and team budgets. They are validated before writing, and the admin policy still applies.
+* **Admin policy.** Kodex reads a machine policy from `KODEX_POLICY_FILE`, `%ProgramData%\kodex\policy.yaml` or `/etc/kodex/policy.yaml`. It applies after user, project, environment and CLI settings. It can:
+  * cap the permission profile (sessions and `PATCH /api/config` included);
+  * add denied commands and ignore users' trusted commands;
+  * forbid running as root;
+  * force container execution;
+  * disable or host-limit `fetch_url`;
+  * allow-list MCP servers, language servers and model hosts;
+  * disable skills, or turn off repository skills.
+
+  It cannot loosen anything. What it enforced is shown in `kodex config show`, `kodex doctor`, `GET /api/config` and the desktop Security settings. A policy file that is unreadable or invalid stops Kodex instead of being ignored.
+* **Signed distribution.** Offline bundles and desktop installers come with a `SHA256SUMS` file. They can also carry `SHA256SUMS.sig`, an OpenSSH signature (`ssh-keygen -Y sign`, namespace `kodex-bundle`). `install.sh --pubkey KEY` and `install.ps1 -PubKey KEY` verify the signature, then the checksums, and refuse wheels that are not listed. A tampered, re-summed or unsigned bundle fails. Desktop installers can also be Authenticode-signed (Windows) or codesigned and notarized (macOS); see `packaging/desktop/README.md`.
+* **Team metrics.** `kodex metrics export` writes counters only: task outcomes, validation, approvals, denials, tool failure rates and token totals. It contains no prompts, code, paths or project names, and it is never sent anywhere.
+* **Audit.** Tool calls (redacted arguments), results, approvals, denials, file changes, model timings, retries, errors and cancellations are stored per session in SQLite. `kodex sessions export` (one session) and `kodex diagnostics export` (environment, effective config and recent sessions, as a zip) write redacted bundles locally for inspection and never upload them. Prompts and model output are left out unless `--include-transcript` is given.
+* **Code index and language servers.** The symbol index is local SQLite under `~/.kodex/index` and never contains ignored or secret-looking files. Language servers are declared only in the user config, run with a scrubbed environment, and are used read-only (references). Locations they return outside the workspace, or in ignored or secret files, are omitted.
+* **Semantic search.** Off by default. When `context.embeddings` is enabled, file windows are sent to that configured provider only, after the same redaction as tool output; ignored, secret-looking and binary files are never sent. The local vector store holds vectors, paths and line ranges, not code. The provider must pass the admin `allowed_model_hosts` list, or semantic search is switched off.
+* **MCP tools.** Servers are declared only in the user config; a project's `.kodex/config.yaml` cannot declare them. A stdio server runs in the workspace with a scrubbed environment (`env_allow` passes named variables through), and those values plus `headers_env` values are redacted. Each call is an `external_tool` action. It is denied in read-only, where the tools are not offered at all. In ask and auto it needs approval, scoped to that one tool when approved for the session. The one exception: in auto, tools the server annotates read-only run without asking if you set `trust: auto_read` on that server. That annotation comes from the server, so only use `auto_read` for servers you trust. Arguments are checked against the tool's schema before approval. Results are bounded, redacted and labelled untrusted. Cancelling a task kills a server that is still busy with a call. Team agents don't get MCP tools.
+* **Team agents.** Delegated agents share the session's approver and its session-scoped grants, and approval prompts name the asking agent. Writing agents in a worktree may edit only inside that worktree. Shell commands keep the normal policy and run inside the worktree, which is a convenience boundary, not a sandbox. Dependency folders (`node_modules`, `.venv`) are symlinked into worktrees, so a command there can still change them. Patches never include those folders. Merges go through the change tracker, so snapshots and rollback cover them, and in `ask` they need approval. Worktrees live under `~/.kodex/worktrees` and are removed when a task ends or at the next start.
+
+## Native vs. container execution
+
+Commands run natively by default, because users need local SDKs, Windows tooling, GPUs and hardware. The command classifier is a policy aid, not a sandbox. A command approved by the user, or allowed in `auto`, runs with the user's OS permissions. For stronger isolation, set `execution.sandbox: container`. Every command then runs in a fresh container (`docker`/`podman run --rm`) of the image you choose, with only the workspace (and any `extra_mounts`) mounted, no network unless `container.network: bridge`, your uid on Linux and macOS, and optional memory and CPU limits. Environment variables are forwarded by name, so values never appear in process listings; only Kodex's non-interactive settings and `execution.pass_env` are forwarded. On timeout or cancel, Kodex kills the container as well as the CLI process.
+
+Trade-offs: the workspace is still writable from the container, which is the point, so a command can damage files there (the change tracker and git still apply). Builds need the toolchain inside the image. Network-off breaks package installs unless you mount a cache. The container is a second line of defence: commands are classified and approved exactly as in native mode, and running in a container never makes Kodex allow more. For the strongest isolation, run Kodex itself inside a disposable VM.

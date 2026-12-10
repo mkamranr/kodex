@@ -1,0 +1,91 @@
+# Example GitHub Actions workflow for release builds. Copy to .github/workflows/release.yml and adapt.
+# It is not active in this repository: signing secrets belong to whoever publishes Kodex.
+#
+# Matrix: one job per target OS; each produces signed installers plus a signed SHA256SUMS.
+#   windows-latest  MSI + NSIS            Authenticode (KODEX_WINDOWS_CERT_THUMBPRINT or KODEX_WINDOWS_SIGN_COMMAND)
+#   macos-14        dmg (arm64)           codesign + notarize (APPLE_* secrets)
+#   macos-13        dmg (x86_64)          codesign + notarize
+#   ubuntu-22.04    AppImage + deb        SHA256SUMS signature only
+# The offline Python bundle is built per OS/arch/Python version in the same matrix.
+name: release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]" && pytest -q
+      - run: cd apps/desktop && npm ci && npx tsc --noEmit && npx vitest run
+
+  desktop:
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-14, macos-13, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Signing key for SHA256SUMS
+        shell: bash
+        env:
+          KEY: ${{ secrets.KODEX_SIGNING_KEY }}
+        run: |
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/kodex_signing" && chmod 600 "$RUNNER_TEMP/kodex_signing"
+          echo "KODEX_SIGNING_KEY=$RUNNER_TEMP/kodex_signing" >> "$GITHUB_ENV"
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        env:
+          KODEX_WINDOWS_SIGN_COMMAND: ${{ secrets.KODEX_WINDOWS_SIGN_COMMAND }}
+        run: packaging\desktop\build.ps1
+      - name: Build (macOS / Linux)
+        if: runner.os != 'Windows'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: packaging/desktop/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: "desktop-${{ matrix.os }}", path: packaging/desktop/dist }
+
+  offline:
+    needs: tests
+    strategy:
+      matrix:
+        os: [windows-latest, macos-14, ubuntu-22.04]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Signing key
+        shell: bash
+        env:
+          KEY: ${{ secrets.KODEX_SIGNING_KEY }}
+        run: |
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/kodex_signing" && chmod 600 "$RUNNER_TEMP/kodex_signing"
+          echo "KODEX_SIGNING_KEY=$RUNNER_TEMP/kodex_signing" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        run: packaging\offline\build_bundle.ps1 -Python python
+      - if: runner.os != 'Windows'
+        run: packaging/offline/build_bundle.sh python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: "offline-${{ matrix.os }}-py${{ matrix.python }}"
+          path: |
+            packaging/offline/bundle/*.tar.gz
+            packaging/offline/bundle/*.zip

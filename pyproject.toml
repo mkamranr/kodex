@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kodex"
+version = "0.1.0"
+description = "Local-first AI coding agent for user-controlled OpenAI-compatible model endpoints"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = [
+  "httpx>=0.27",
+  "pydantic>=2.7",
+  "pyyaml>=6.0",
+  "pathspec>=0.12",
+  "typer>=0.12",
+  "rich>=13.7",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+kodex = "kodex.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kodex"]
+# Built desktop UI (apps/desktop `npm run build`) ships inside the wheel although it is git-ignored.
+artifacts = ["src/kodex/server/ui/**"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -1,0 +1,30 @@
+# Kodex user configuration. Secrets do NOT belong here: reference environment variables.
+default_model: local-coder
+
+providers:
+  - id: local-vllm
+    protocol: openai-chat-completions
+    base_url: http://127.0.0.1:8000/v1
+    api_key_env: KODEX_LOCAL_API_KEY   # optional
+    timeout_seconds: 180
+    models:
+      - id: local-coder
+        model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
+        context_window: 65536
+        max_output_tokens: 8192
+        tool_call_mode: auto          # native | text | auto
+        capabilities:
+          streaming: true
+          tools: true
+
+agent_routes: {}                      # e.g. {reviewer: other-model}
+
+execution:
+  permission_profile: ask             # read-only | ask | auto
+  shell_timeout_seconds: 120
+  max_output_chars: 30000
+  trusted_commands: []                # e.g. ["npm test", "dotnet build"]
+
+privacy:
+  telemetry: false
+  external_network: disabled

@@ -1,0 +1,30 @@
+name: bugfix
+description: Reproduce a bug with a failing test, fix it, and have the fix reviewed
+tasks:
+  - id: reproduce
+    role: tester
+    title: Reproduce with a failing test
+    objective: |
+      Write the smallest automated test that fails because of this problem, and confirm that it fails for that reason:
+      {{prompt}}
+    expected_output: The new test's path and name, the command that runs it, and the failure output.
+    completion_criteria: The new test fails, and the existing tests still pass.
+  - id: fix
+    role: debugger
+    title: Find the cause and fix it
+    objective: |
+      Find the root cause of this problem and fix it with the smallest correct change:
+      {{prompt}}
+      A failing test that reproduces it was added by the previous task. Do not weaken or delete that test.
+    expected_output: The root cause, the change made, and the test results.
+    completion_criteria: The reproducing test passes and the existing tests still pass.
+    depends_on: [reproduce]
+  - id: review
+    role: reviewer
+    title: Review the fix
+    objective: |
+      Review the fix for this problem: {{prompt}}
+      Check that it addresses the root cause rather than the symptom, that the new test is meaningful, and that
+      nothing else changed unnecessarily.
+    expected_output: Findings by severity with file and line, or a statement that the fix is sound.
+    depends_on: [fix]

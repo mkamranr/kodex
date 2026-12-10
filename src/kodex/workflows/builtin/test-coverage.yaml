@@ -1,0 +1,31 @@
+name: test-coverage
+description: Find untested behaviour in an area of the code and add tests for it
+params:
+  area:
+    description: Folder, module or feature to cover
+    default: the code most relevant to the request
+tasks:
+  - id: survey
+    role: analyst
+    title: Find untested behaviour
+    objective: |
+      Survey {{area}} and the existing tests. List the important behaviours, edge cases and error paths that have no
+      tests, most valuable first. Request: {{prompt}}
+    expected_output: A prioritised list of untested behaviours with the functions and files involved.
+  - id: write-tests
+    role: tester
+    title: Add the missing tests
+    objective: |
+      Add tests for the most valuable gaps found by the survey of {{area}}, without changing production code.
+      Request: {{prompt}}
+    expected_output: The tests added, what each covers, and the full test results.
+    completion_criteria: The new tests pass together with the existing ones.
+    depends_on: [survey]
+  - id: review
+    role: reviewer
+    title: Review the new tests
+    objective: |
+      Review the tests added for {{area}}: do they assert real behaviour, are they deterministic, and do they
+      follow the project's test conventions? Request: {{prompt}}
+    expected_output: Findings with file and line, or a statement that the tests are good.
+    depends_on: [write-tests]
