@@ -1,179 +1,151 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="Kodex logo" width="96" height="96">
+
 # Kodex
 
-Kodex is a local-first AI coding agent. It connects only to model endpoints you control, such as vLLM, Ollama, LM Studio, llama.cpp or any OpenAI-compatible `/v1/chat/completions` server. Servers that speak the OpenAI Responses API or the Anthropic Messages API work too (`protocol:` in the provider config). You describe a task. Kodex inspects the repository, plans, edits files, runs tests, diagnoses failures and shows a diff for your review. A policy engine outside the model governs every consequential action.
+**A local-first AI coding agent that runs on the models you host.**
 
-Kodex has no telemetry, needs no cloud accounts and makes no outbound traffic beyond your configured model endpoint. It installs and runs in air-gapped environments.
+Kodex reads your repository, plans, edits files, runs your tests and hands you a reviewable diff,<br>
+with every action checked by a policy engine that lives outside the model.
 
-> Status: **Phases 0–4** from the product specification are done:
-> - the runtime, the CLI, the desktop app and multi-agent team mode;
-> - enterprise and extensibility: more model protocols, skills, MCP tool servers, a symbol index with language servers, container execution, admin policy and signed distribution.
->
-> Both front ends share one runtime and one session store. See [docs/spec-traceability.md](docs/spec-traceability.md).
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555)](#installation)
+[![Desktop: Tauri 2](https://img.shields.io/badge/desktop-Tauri%202-24C8DB?logo=tauri&logoColor=white)](apps/desktop)
+[![OpenAI-compatible](https://img.shields.io/badge/models-OpenAI--compatible-412991)](docs/configuration.md)
+[![MCP](https://img.shields.io/badge/MCP-supported-5bb2bd)](docs/configuration.md#mcp-servers)
+[![Telemetry: none](https://img.shields.io/badge/telemetry-none-2ea44f)](docs/security.md)
+
+[Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Desktop app](#desktop-app) · [Documentation](#documentation)
+
+<br>
+
+<img src="docs/assets/screenshot-review.png" alt="Kodex desktop app: agent timeline, test results and diff review" width="900">
+
+</div>
+
+## Why Kodex
+
+- **Your models, your network.** Works with vLLM, Ollama, LM Studio, llama.cpp or any OpenAI-compatible endpoint. No cloud account, no telemetry, and it installs in air-gapped environments.
+- **Safe by construction.** Edits, commands and network access go through a permission policy enforced by the runtime, not by the model. Every change is snapshotted and can be rolled back.
+- **Honest results.** The final summary is written by the runtime: the files that changed and the real exit code of every test or build command.
+
+## Features
+
+| | |
+|---|---|
+| **Agent loop** | Inspects, plans, edits, runs tests, diagnoses failures and iterates. Plan-first mode lets you approve before any change. |
+| **Team mode** | A lead agent delegates to specialists (implementer, tester, reviewer and more), each in an isolated git worktree, merged back through review. |
+| **Diff review** | Per-hunk revert, line comments sent back as revision requests, and exact rollback that never overwrites your own edits. |
+| **Code intelligence** | Persistent symbol index, `find_symbol` / `find_references`, optional language servers and optional semantic search. |
+| **Extensible** | MCP tool servers, skills (reusable guidance), and workflow templates for repeatable multi-agent tasks. |
+| **Enterprise ready** | Admin policy that can only tighten settings, container execution, signed offline bundles and redacted audit trails. |
+| **Two front ends** | A terminal CLI and a native desktop app, sharing one runtime and one session history. |
+
+## Installation
+
+Kodex needs **Python 3.11+** and **git**. [ripgrep](https://github.com/BurntSushi/ripgrep) is recommended for fast search.
+
+```bash
+git clone https://github.com/mkamranr/kodex.git
+cd kodex
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e .
+kodex doctor                       # checks the installation
+```
+
+For machines without internet access, see [offline installation](packaging/offline). Desktop installers are built with the scripts in [packaging/desktop](packaging/desktop/README.md).
 
 ## Quick start
 
 ```bash
-# 1. Install (developer install; see "Offline installation" for air-gapped machines)
-python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-
-# 2. Connect a model endpoint (discovers models via /v1/models when available)
+# Connect a model endpoint (models are discovered from /v1/models)
 kodex models add --base-url http://127.0.0.1:8000/v1
-kodex models test            # checks chat, streaming, tool calling, JSON output
+kodex models test
 
-# 3. Work on a repository
+# Work on a repository
 cd ~/src/my-project
-kodex                                        # interactive session
+kodex                                            # interactive session
 kodex "Fix the failing customer repository tests"
-kodex -p "Explain the request flow" --permission read-only   # one-shot, non-interactive
-kodex --plan "Add pagination to the customer search API"     # plan → approve → implement
-kodex review --base main                     # read-only code review of a branch
+kodex --plan "Add pagination to the search API"  # plan, approve, then implement
+kodex review --base main                         # read-only review of a branch
 ```
 
-To serve a model with vLLM and native tool calling (parser names depend on the model):
+Serving a model with vLLM and native tool calling:
 
 ```bash
 vllm serve Qwen/Qwen3-Coder-30B-A3B-Instruct --enable-auto-tool-choice --tool-call-parser qwen3_coder
 ```
 
-If your server has no tool parser, Kodex still works. With `tool_call_mode: auto` (the default) it recovers tool calls the model writes as text. With `tool_call_mode: text` it drives the model entirely through a text protocol.
+No tool parser on your server? Kodex recovers tool calls written as text, or can drive the model entirely through a text protocol.
 
-## Commands
+## Desktop app
 
-| Command | Purpose |
-|---|---|
-| `kodex [PATH] [PROMPT]` | Interactive session (or start with a prompt). `-p` runs non-interactively, `--json` writes NDJSON events, `-r` resumes the latest session, `-s ID` resumes a specific one, `--plan` plans first, `--team` lets the lead agent delegate to a team, `--role`, `--model`, `--permission` |
-| `kodex models [list\|add\|test\|discover]` | Manage and probe endpoints |
-| `kodex config [show\|init\|validate\|path]` | Effective configuration (user, then project, then env, then flags, then the admin policy) |
-| `kodex config sync --from FILE\|URL` | Merge a shared bundle of providers and agent routes into your config (shows changes, asks first) |
-| `kodex metrics export [-o FILE] [--days N]` | Aggregate counters for team reporting: outcomes, approvals, denials, tool failures, tokens. No code or prompts |
-| `kodex diagnostics export -o FILE.zip` | Redacted support bundle: checks, effective config, recent session audit trails |
-| `kodex agents` | Roles, model routes, tool scopes |
-| `kodex skills [list\|show]` | Skills: reusable guidance added to the prompt (never permissions) |
-| `kodex workflow [list\|show]` | Workflow templates: reusable task graphs for the agent team. Run one with `kodex --workflow bugfix "..."` (`--var key=value` for parameters) |
-| `kodex index [build\|status\|clear]` | Local symbol index behind `find_symbol`, `outline` and `find_references`; also embeds files for `semantic_search` when `context.embeddings` is enabled (`--no-embeddings` skips that) |
-| `kodex mcp [list\|test]` | MCP tool servers from your user config; `test` starts them and lists their tools |
-| `kodex review [--base REV] [--staged]` | Read-only review of a diff |
-| `kodex diff [--raw]` / `kodex rollback` | Review or undo the changes Kodex made in a session |
-| `kodex sessions [list\|show\|export\|delete]` | Local history, including redacted diagnostic export |
-| `kodex init` | Create `KODEX.md` project instructions |
-| `kodex doctor` | Check the installation, tools, configuration and endpoints |
-| `kodex desktop` | Open the desktop UI in your browser, served by a local runtime (no native install needed) |
-| `kodex serve` | Local runtime API (loopback and token only) for the desktop app. Remote access needs `--allow-remote` and `--tls-cert/--tls-key` (or `--insecure` behind a TLS proxy) |
+The desktop app is a native front end to the same runtime. It shows a live timeline of what the agent reads, runs and changes, an approval dock for each action, and a side-by-side diff review.
 
-Interactive slash commands: `/diff`, `/rollback`, `/plan`, `/role`, `/model`, `/permission`, `/team`, `/tasks`, `/skill`, `/workflow`, `/status`, `/sessions`, `/new`, `/help`, `/exit`. **Ctrl+C** cancels the running task and kills its child processes. A second Ctrl+C forces cancellation.
+<div align="center">
+<img src="docs/assets/screenshot-approval.png" alt="Approval dock asking before a command runs" width="820">
+</div>
 
-Exit codes for `-p`/`--json`: `0` completed, `1` failed or incomplete, `3` completed but validation failed, `130` cancelled.
+```bash
+kodex desktop                                       # browser mode, no native install
+cd apps/desktop && npm ci && npm run tauri build    # native app (requires Rust)
+```
 
 ## Permission profiles
 
-| | read-only | ask (default) | auto (controlled autonomous) |
-|---|---|---|---|
+| Action | `read-only` | `ask` (default) | `auto` |
+|---|:---:|:---:|:---:|
 | Read and search the workspace | ✔ | ✔ | ✔ |
-| Read-only shell commands (`ls`, `git diff`, `rg`) | ✔ | ✔ | ✔ |
 | Edit or create files | ✖ | ask | ✔ |
-| Build/test/project commands | ✖ | ask (✔ if trusted) | ✔ |
-| Delete files, destructive commands, git mutations, network, package installs, system changes, unknown commands | ✖ | ask | ask |
-| Privilege escalation (`sudo`, `runas`) | ✖ | ask | ask |
-| Paths outside the workspace, `.git/` writes, secrets files | ✖ | ✖ | ✖ |
+| Build and test commands | ✖ | ask | ✔ |
+| Destructive, network, install or unknown commands | ✖ | ask | ask |
+| Paths outside the workspace, secrets, `.git/` writes | ✖ | ✖ | ✖ |
 
-In non-interactive mode, any action that would ask is denied. Use `execution.trusted_commands` to pre-approve commands such as `npm test`. A repository's `.kodex/config.yaml` and `KODEX.md` can only tighten policy, never loosen it.
-
-## Safety properties
-
-* **Your work is never overwritten.** Before Kodex first edits a file, it snapshots the file, including any uncommitted edits of yours. Diffs show only Kodex's changes. Kodex refuses to edit a file that changed since the agent last read it. Rollback never clobbers a file you edited after Kodex did.
-* **Honest results.** The final summary comes from the runtime, not the model. It lists the files changed, the files changed by commands, and each test or build command with its real exit code. When nothing was validated, the summary says "Not validated".
-* **Untrusted content.** File contents, command output and tool results are data. The policy is enforced outside the model.
-* **Secrets.** Credential-looking files need approval to read and are never edited. Child processes get a scrubbed environment. Secrets are redacted from tool output, logs and exports. API keys come from environment variables, and config files that contain inline secrets are rejected.
-* **Root/Administrator.** Shell tools are disabled when Kodex runs elevated, unless `execution.allow_root: true` is set.
-
-See [docs/security.md](docs/security.md).
-
-## Team mode (multi-agent)
-
-Turn it on per task with `--team`, `/team`, the desktop toggle "Use a team of agents", or `team.enabled: true`. The lead agent then gets a `delegate` tool. It splits work into a task graph of specialist agents: implementer, debugger, docs, tester, reviewer, architect and explorer. Each agent has its own transcript, tool scope, model route and budget.
-
-* **Isolation.** In a git project, writing agents work in a disposable worktree created from a snapshot of your current files, uncommitted edits included. Your index, branches and stash are never touched. The tester works in your real workspace, so it tests the merged result. Read-only agents get read-only tools. Outside git, or with `team.isolation: shared`, writing agents take turns in the workspace.
-* **Integration.** When an agent finishes, its patch is three-way merged into your workspace through the same change tracker as single-agent edits, so diff review, hunk revert and rollback all still work. With the `ask` profile you approve each merge after seeing its diff. If the patch overlaps edits made since the agent started, nothing is applied. The task is marked "conflict", its patch is kept for review, and the lead is told.
-* **Scheduling.** Up to `execution.max_parallel_agents` agents run at once. Dependents wait, and get the reports of the tasks they depend on. If a dependency fails, its dependents are skipped. Writers that declare overlapping files are serialised automatically.
-* **Control.** You can stop one agent (`POST /api/sessions/{id}/tasks/{task}/cancel`, or the desktop's Agents tab) or everything (Ctrl+C or "Stop all agents"). Tasks still running when Kodex exits are marked "interrupted" at the next start, and their worktrees are removed.
+Repository settings can only tighten the policy, never loosen it. Details in [docs/security.md](docs/security.md).
 
 ## Configuration
 
-`~/.kodex/config.yaml` (`kodex config init` writes a commented sample):
+`~/.kodex/config.yaml` (run `kodex config init` for a commented sample):
 
 ```yaml
 default_model: local-coder
 providers:
   - id: local-vllm
     base_url: http://127.0.0.1:8000/v1
-    api_key_env: KODEX_LOCAL_API_KEY      # optional, never the key itself
+    api_key_env: KODEX_LOCAL_API_KEY     # the variable name, never the key itself
     models:
       - id: local-coder
         model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
         context_window: 65536
-        max_output_tokens: 8192
-        tool_call_mode: auto               # native | text | auto
-agent_routes: {reviewer: local-coder}
-fallback_models: {local-coder: [backup-model]}
 execution:
   permission_profile: ask
   trusted_commands: ["npm test", "dotnet build"]
-  max_parallel_agents: 2
-team:
-  enabled: false                       # default for new tasks
-  agents: {implementer: {max_steps: 30, timeout_seconds: 900}}
 ```
 
-Per project, `KODEX.md` holds instructions and conventions, and `.kodex/config.yaml` holds `test_command`, `build_command`, `lint_command`, `ignore`, `denied_commands`, and an optional stricter `permission_profile`. Full reference: [docs/configuration.md](docs/configuration.md).
+Per project, `KODEX.md` holds instructions and conventions, and `.kodex/config.yaml` holds test, build and lint commands.
 
-## Desktop app
+## Documentation
 
-The desktop app (`apps/desktop`, Tauri + React + TypeScript) is a front end for the same runtime as the CLI.
-It covers the workflows that are clearer visually than in a terminal:
-
-* a timeline of what the agent read, ran and changed, with live command output
-* an approval dock for edits, commands and plans: allow once, allow for this session, or deny with a message
-* a diff review with per-hunk revert, line comments sent back as revision requests, and a per-file "reviewed" state
-* plan, terminal and test panels, per-session model and permission switches, and an emergency "Stop all agents"
-* model onboarding (connect an endpoint, find its models, run the capability test)
-* editable agent settings (model routes, team mode, per-role budgets) and security settings (profile, trusted and denied commands), within any admin policy
-* a Logs panel (health checks plus recent warnings, errors and blocked actions) and keyboard shortcuts (Settings → Shortcuts, or Ctrl/⌘+/)
-
-Two ways to run it:
-
-```bash
-kodex desktop                                  # browser mode: serves the built UI on a loopback port and opens it
-cd apps/desktop && npm ci && npm run tauri build   # native app (needs Rust; on Linux, libwebkit2gtk-4.1-dev)
-```
-
-Signed Windows, macOS and Linux installers are built with `packaging/desktop/build.ps1` and `build.sh`; see
-[packaging/desktop/README.md](packaging/desktop/README.md) for code signing and the CI matrix.
-
-The native shell finds `kodex` (via `KODEX_BIN`, next to its executable, in `~/.kodex/venv`, or on `PATH`). It starts `kodex serve` on
-a free loopback port with a fresh random token and passes the token to the UI over IPC, never in a URL. The
-runtime exits when the shell does, even if the shell crashes. Before exiting, the shell cancels running work.
-
-Front-end development: `kodex serve --port 8484`, then `npm run dev` in `apps/desktop`. `npm test` runs the
-unit tests. `npm run e2e` drives the built UI in Chromium against a real runtime and the mock model: onboarding,
-a task with approvals, diff review, hunk revert, the panels, reload, and narrow windows.
-
-## Offline installation
-
-```bash
-packaging/offline/build_bundle.sh python3.12     # on a connected machine (same OS/arch/Python as targets)
-# transfer kodex-offline-*.tar.gz, then on the target:
-./install.sh                                      # pip --no-index from bundled wheels, checksums verified
-```
-
-`build_bundle.ps1` and `install.ps1` do the same on Windows.
-
-To sign a bundle, pass `--sign-key KEY` to `build_bundle.sh` (`-SignKey` to the PowerShell script); `KEY` is an OpenSSH private key. The build writes `SHA256SUMS.sig`. On the target, run `./install.sh --pubkey kodex-signing.pub` (`install.ps1 -PubKey ...`). The installer checks the signature, then the checksums, and refuses any wheel not listed in `SHA256SUMS`. Get the public key through a separate channel from the bundle.
+| Guide | Contents |
+|---|---|
+| [Command-line reference](docs/cli.md) | Every command, slash commands and exit codes |
+| [Configuration](docs/configuration.md) | Providers, routing, skills, workflows, MCP, code index, admin policy |
+| [Security model](docs/security.md) | Trust boundaries, enforcement points, sandboxing, audit |
+| [Architecture](docs/architecture.md) | Runtime, tools, context engine and front ends |
+| [Runtime API](docs/runtime-api.md) | The local HTTP/SSE API used by the desktop app |
 
 ## Development
 
 ```bash
-.venv/bin/python -m pytest -q          # unit, integration and end-to-end tests (deterministic mock model)
-kodex mock-server --script s.json      # scripted OpenAI-compatible server for demos and evaluation
+pip install -e ".[dev]"
+pytest -q                                   # unit, integration and end-to-end tests
+cd apps/desktop && npm ci && npm test       # desktop UI tests
+kodex mock-server --script script.json      # deterministic model server for demos and tests
 ```
 
-Architecture: [docs/architecture.md](docs/architecture.md). Desktop and runtime API: [docs/runtime-api.md](docs/runtime-api.md).
+## License
+
+Kodex is licensed under the [Apache License 2.0](LICENSE).

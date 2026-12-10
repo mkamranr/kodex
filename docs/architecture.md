@@ -55,6 +55,15 @@ llm_gateway  tools/        security/       context/       sessions/    runtime/
 * Writers run in detached worktrees (`agents/worktree.py`), and their patches are merged three-way with conflict detection. The tester runs in the shared workspace, and the reviewer is read-only.
 * Events carry `agent`, `turn_id` and `task_id`, so the timeline and task graph can show delegation. The task graph is persisted in the `tasks` table.
 
+### Behaviour
+
+Turn it on per task with `--team`, `/team`, the desktop toggle "Use a team of agents", or `team.enabled: true`. The lead agent then gets a `delegate` tool. It splits work into a task graph of specialist agents: implementer, debugger, docs, tester, reviewer, architect and explorer. Each agent has its own transcript, tool scope, model route and budget.
+
+* **Isolation.** In a git project, writing agents work in a disposable worktree created from a snapshot of your current files, uncommitted edits included. Your index, branches and stash are never touched. The tester works in your real workspace, so it tests the merged result. Read-only agents get read-only tools. Outside git, or with `team.isolation: shared`, writing agents take turns in the workspace.
+* **Integration.** When an agent finishes, its patch is three-way merged into your workspace through the same change tracker as single-agent edits, so diff review, hunk revert and rollback all still work. With the `ask` profile you approve each merge after seeing its diff. If the patch overlaps edits made since the agent started, nothing is applied. The task is marked "conflict", its patch is kept for review, and the lead is told.
+* **Scheduling.** Up to `execution.max_parallel_agents` agents run at once. Dependents wait, and get the reports of the tasks they depend on. If a dependency fails, its dependents are skipped. Writers that declare overlapping files are serialised automatically.
+* **Control.** You can stop one agent (`POST /api/sessions/{id}/tasks/{task}/cancel`, or the desktop's Agents tab) or everything (Ctrl+C or "Stop all agents"). Tasks still running when Kodex exits are marked "interrupted" at the next start, and their worktrees are removed.
+
 ## Usage and diagnostics
 
 `sessions/report.py` builds everything from the local audit trail. `usage_summary` aggregates `model.response` events. `session_bundle` and `diagnostics_bundle` produce the redacted exports behind `kodex sessions export`, `kodex diagnostics export` and `GET /api/sessions/{id}/export`.

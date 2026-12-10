@@ -106,7 +106,7 @@ mcp_servers:                        # MCP tool servers (user config only), see "
     args: ["-y", "@modelcontextprotocol/server-github"]
     env_allow: [GITHUB_PERSONAL_ACCESS_TOKEN]
 
-team:                               # multi-agent mode (README, "Team mode")
+team:                               # multi-agent mode (see architecture.md, "Multi-agent team mode")
   enabled: false                    # default for new tasks; --team / /team / the desktop toggle override it
   max_tasks_per_delegation: 8       # 1-32
   agent_timeout_seconds: 1800       # per delegated agent
