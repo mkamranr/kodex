@@ -16,6 +16,19 @@ describe("timeline reducer", () => {
       ["info", "Using skills: python-development"], ["warning", "Unknown skills: nope"]]);
   });
 
+  it("shows the model's reasoning while it thinks and clears it when the step ends", () => {
+    let st = run([ev("turn.started", { prompt: "build" }), ev("model.request", {}, 100),
+      ev("reasoning.delta", { text: "Need a graph. " }), ev("reasoning.delta", { text: "Plan nodes." })]);
+    expect(st.thinking).toBe(true);
+    expect(st.stepStartedAt).toBe(100);
+    expect(st.reasoning).toBe("Need a graph. Plan nodes.");
+    st = reduce(st, ev("reasoning.delta", { text: "x".repeat(5000) }));
+    expect(st.reasoning.length).toBe(4000);
+    st = reduce(st, ev("model.response", {}));
+    expect(st.thinking).toBe(false);
+    expect(st.reasoning).toBe("");
+  });
+
   it("streams assistant text and finalises it", () => {
     const st = run([ev("turn.started", { prompt: "fix it" }), ev("message.delta", { text: "Hel" }),
       ev("message.delta", { text: "lo" }), ev("message.completed", { text: "Hello", tool_calls: [] })]);

@@ -52,6 +52,8 @@ class ListDir(Tool):
         lines = sorted(set(listed) | set(dirs) | {f"{d} ({n} more files)" for d, n in tree.items()})
         if len(lines) > 500:
             lines = lines[:500] + [f"... {len(lines) - 500} more entries (narrow the path)"]
+        if not files:
+            return ToolResult(EMPTY_WORKSPACE, data={"count": 0})
         return ToolResult("\n".join(lines) or "(empty or fully ignored)", data={"count": len(listed)})
 
 
@@ -125,6 +127,10 @@ class Search(Tool):
         return ToolResult(out, data={"count": len(res.hits), "engine": res.engine})
 
 
+EMPTY_WORKSPACE = ("The workspace is empty: this is a new project. There is nothing to explore; "
+                   "create the project's files with write_file.")
+
+
 class FindFiles(Tool):
     name = "find_files"
     description = "Find files by glob pattern (e.g. **/*.csproj, src/**/test_*.py, *Controller*)."
@@ -143,6 +149,8 @@ class FindFiles(Tool):
                 out.append(rel)
                 if len(out) >= a.max_results:
                     break
+        if not out and not ctx.scanner.scan():
+            return ToolResult(EMPTY_WORKSPACE, data={"count": 0})
         return ToolResult("\n".join(out) or "No files matched.", data={"count": len(out)})
 
 

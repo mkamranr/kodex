@@ -621,7 +621,8 @@ class Session:
             role, workspace=str(self.workspace.root), shell=default_shell_name(self.config.execution.shell),
             profile=self.config.execution.permission_profile.value, repo_map=self.scanner.repo_map().render(),
             instructions=load_instructions(self.workspace.root), git_info=git_info,
-            project_commands=self.ctx.project_commands, tool_names=tool_names)
+            project_commands=self.ctx.project_commands, tool_names=tool_names,
+            new_project=self.scanner.repo_map().files == 0)
         skills = render_skills(self.active_skills)
         return f"{prompt}\n\n{skills}" if skills else prompt
 

@@ -506,3 +506,21 @@ async def test_find_references_uses_a_language_server(harness, repo):
         assert out["data"]["engine"] == "text" and "language server for Python unavailable" in out["content"]
     finally:
         await h.runtime.aclose()
+
+
+async def test_empty_workspace_is_treated_as_a_new_project(harness, tmp_path, repo):
+    """An empty folder means "build something": the agent is told so, instead of exploring a workspace with nothing in it."""
+    empty = tmp_path / "new-app"
+    empty.mkdir()
+    h = harness([{"tool_calls": [{"name": "list_dir", "arguments": {}}, {"name": "find_files", "arguments": {"pattern": "*"}}]},
+                 {"text": "Starting the project."}])
+    r = await h.session(empty).run("Create a LangGraph demo")
+    assert r.status == "completed", r.error
+    system = h.state.requests[0]["messages"][0]["content"]
+    assert "# New project" in system and "write_file" in system and "Do not explore" in system
+    results = [e.data["content"] for e in h.events if e.type.value == "tool.result"]
+    assert len(results) == 2 and all("this is a new project" in c for c in results)
+
+    h2 = harness([{"text": "ok"}])  # an existing project gets no such guidance
+    await h2.session(repo).run("Explain")
+    assert "# New project" not in h2.state.requests[0]["messages"][0]["content"]

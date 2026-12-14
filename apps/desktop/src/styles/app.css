@@ -138,6 +138,8 @@ label.field { display: grid; gap: var(--s1); font-size: var(--fs-small); color: 
 .notice.warning { border-color: var(--signal); color: #e9c88c; }
 .notice.error { border-color: var(--bad); color: #f0a5a5; }
 .thinking { color: var(--muted); font-size: var(--fs-small); padding-left: var(--s4); }
+.thinking .linkish { margin-left: var(--s3); background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: inherit; }
+.thinking .reasoning { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-left: 2px solid var(--line, #323e4d); white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; font-style: italic; opacity: .85; }
 .thinking::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--agent);
   margin-right: 8px; vertical-align: middle; animation: blink 1.2s steps(1) infinite; }
 

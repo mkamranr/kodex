@@ -32,6 +32,9 @@ export interface TimelineState {
   items: Item[];
   running: boolean;
   thinking: boolean;
+  /** Reasoning streamed during the current model step (tail only), and when that step started (epoch s). */
+  reasoning: string;
+  stepStartedAt: number;
   plan: PlanStep[];
   planExplanation?: string | null;
   commands: CommandRun[];
@@ -44,7 +47,7 @@ export interface TimelineState {
 }
 
 export const emptyTimeline = (): TimelineState => ({
-  items: [], running: false, thinking: false, plan: [], commands: [], validations: [], changeTick: 0, lastTs: 0,
+  items: [], running: false, thinking: false, reasoning: "", stepStartedAt: 0, plan: [], commands: [], validations: [], changeTick: 0, lastTs: 0,
   tasks: {}, taskOrder: [],
 });
 
@@ -53,6 +56,7 @@ export const TASK_ACTIVE = new Set(["pending", "running", "integrating"]);
 let seq = 0;
 const key = (p: string) => `${p}-${++seq}`;
 const MAX_OUTPUT = 200_000;
+const MAX_REASONING = 4_000;
 
 function updateItem<T extends Item>(items: Item[], pred: (i: Item) => boolean, fn: (i: T) => T): Item[] {
   for (let i = items.length - 1; i >= 0; i--) {
@@ -107,9 +111,17 @@ export function reduce(state: TimelineState, ev: KodexEvent): TimelineState {
     }
     case "model.request":
       s.thinking = true;
+      s.reasoning = "";
+      s.stepStartedAt = ev.ts || Date.now() / 1000;
       return s;
+    case "reasoning.delta": {
+      const r = s.reasoning + (d.text ?? "");
+      s.reasoning = r.length > MAX_REASONING ? r.slice(-MAX_REASONING) : r;
+      return s;
+    }
     case "model.response":
       s.thinking = false;
+      s.reasoning = "";
       return s;
     case "message.delta": {
       s.thinking = false;

@@ -155,8 +155,26 @@ export function Timeline({ state, waiting, onOpenTask }: { state: TimelineState;
     <div className="timeline" ref={ref} onScroll={onScroll} aria-live="polite">
       <div className="timeline-inner">
         <TimelineItems state={state} waiting={waiting} onOpenTask={onOpenTask} />
-        {state.running && state.thinking && <div className="thinking">Working</div>}
+        {state.running && state.thinking && <Thinking state={state} />}
       </div>
+    </div>
+  );
+}
+
+/** Live indicator for the current model step: elapsed time, and the model's reasoning as it streams. */
+export function Thinking({ state }: { state: TimelineState }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now() / 1000), 1000); return () => clearInterval(t); }, []);
+  const secs = state.stepStartedAt ? Math.max(0, Math.round(now - state.stepStartedAt)) : 0;
+  const elapsed = secs >= 60 ? `${Math.floor(secs / 60)}m ${secs % 60}s` : `${secs}s`;
+  const text = state.reasoning.trim();
+  const tail = text.split("\n").filter((l) => l.trim()).slice(-3).join("\n");
+  return (
+    <div className="thinking" role="status">
+      <span>{text ? "Thinking" : "Waiting for the model"}{secs ? ` · ${elapsed}` : ""}</span>
+      {text && <button className="linkish" onClick={() => setOpen((v) => !v)}>{open ? "Hide reasoning" : "Show reasoning"}</button>}
+      {text && <pre className="reasoning">{open ? text : tail}</pre>}
     </div>
   );
 }

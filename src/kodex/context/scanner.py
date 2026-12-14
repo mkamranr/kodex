@@ -57,6 +57,8 @@ class RepoMap:
 
     def render(self, max_items: int = 15) -> str:
         lines = [f"Repository: {self.root} ({self.files} files indexed{', truncated' if self.truncated else ''})"]
+        if not self.files:
+            lines.append("The workspace is empty: this is a new project, so there is nothing to explore.")
         if self.languages:
             lines.append("Languages: " + ", ".join(f"{l} ({n})" for l, n in self.languages[:8]))
         if self.manifests:

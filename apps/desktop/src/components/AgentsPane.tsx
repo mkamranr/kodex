@@ -4,7 +4,7 @@ import { TASK_ACTIVE } from "../state/timeline";
 import { errMsg, useApp } from "./context";
 import { Markdown } from "./Markdown";
 import { TaskGraph } from "./TaskGraph";
-import { TimelineItems } from "./Timeline";
+import { Thinking, TimelineItems } from "./Timeline";
 import { ROLE_NAME, TASK_STATUS_LABEL, duration, relTime, taskTone } from "./util";
 
 interface Props {
@@ -141,7 +141,7 @@ function TaskDetail({ sessionId, lane, waiting }: { sessionId: string; lane: Tas
             items: lane.lane.items.filter((i) => !(i.kind === "assistant" && i.text.trim() === r.report!.trim())),
           } : lane.lane} /></div>
         ) : <p className="hint">{active ? "Starting…" : "No activity recorded."}</p>}
-        {lane.lane.running && lane.lane.thinking && <div className="thinking">Working</div>}
+        {lane.lane.running && lane.lane.thinking && <Thinking state={lane.lane} />}
       </section>
     </article>
   );
