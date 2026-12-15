@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from kodex import __version__
 from kodex.agents.roles import ROLES
 from kodex.config.loader import add_model_to_user_config, cap_profile, load_config, set_default_model
-from kodex.config.models import PermissionProfile, ProtocolName
+from kodex.config.models import PermissionProfile, ProtocolName, ThinkingLevel
 from kodex.runtime.approvals import ApprovalChoice, ApprovalDecision, PendingApprovals
 from kodex.runtime.changes import ConflictError
 from kodex.runtime.engine import KodexRuntime, Session
@@ -97,6 +97,7 @@ class AddModelBody(BaseModel):
     context_window: int = 32768
     max_output_tokens: int | None = None
     tool_call_mode: Literal["auto", "native", "text"] = "auto"
+    thinking: ThinkingLevel = "default"
     protocol: ProtocolName = "openai-chat-completions"
     make_default: bool = True
 
@@ -428,7 +429,8 @@ def create_app(state: ServerState, allowed_hosts: set[str] | None = None, *, ui_
             mid, path = add_model_to_user_config(
                 base_url=body.base_url, model_name=body.model_name, model_id=body.id, api_key_env=body.api_key_env,
                 context_window=body.context_window, max_output_tokens=body.max_output_tokens,
-                tool_call_mode=body.tool_call_mode, make_default=body.make_default, protocol=body.protocol)
+                tool_call_mode=body.tool_call_mode, make_default=body.make_default, protocol=body.protocol,
+                thinking=body.thinking)
         except (ConfigError, ValueError) as e:
             raise bad(e) from None
         state.reload_config()

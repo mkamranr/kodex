@@ -107,10 +107,35 @@ class OpenAIChatAdapter(HttpChatAdapter):
                 body["parallel_tool_calls"] = False
         if json_mode:
             body["response_format"] = {"type": "json_object"}
-        body.update(self.model.extra_body)
+        if stream and self._stream_usage:
+            body["stream_options"] = {"include_usage": True}
+        thinking = self.model.thinking
+        if thinking == "off":
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+        elif thinking != "default":
+            body["reasoning_effort"] = thinking
+        for k, v in self.model.extra_body.items():
+            if isinstance(v, dict) and isinstance(body.get(k), dict):
+                body[k] = {**body[k], **v}
+            else:
+                body[k] = v
         return body
 
+    @property
+    def _stream_usage(self) -> bool:
+        return self.provider.base_url not in _NO_STREAM_USAGE
+
     async def _stream_once(self, messages, tools, max_tokens) -> AsyncIterator[StreamEvent]:
+        try:
+            async for ev in self._stream_attempt(messages, tools, max_tokens):
+                yield ev
+        except _StreamOptionsRejected:
+            # Older servers reject stream_options; remember that and stream without usage reporting.
+            _NO_STREAM_USAGE.add(self.provider.base_url)
+            async for ev in self._stream_attempt(messages, tools, max_tokens):
+                yield ev
+
+    async def _stream_attempt(self, messages, tools, max_tokens) -> AsyncIterator[StreamEvent]:
         body = self.build_body(messages, tools, stream=True, max_tokens=max_tokens)
         url = f"{self.provider.base_url}/chat/completions"
         calls: dict[Any, dict[str, Any]] = {}
@@ -128,6 +153,8 @@ class OpenAIChatAdapter(HttpChatAdapter):
                 async with client.stream("POST", url, json=body, headers=self._headers()) as resp:
                     if resp.status_code >= 400:
                         detail = (await resp.aread()).decode("utf-8", "replace")[:800]
+                        if resp.status_code in (400, 422) and "stream_options" in detail and "stream_options" in body:
+                            raise _StreamOptionsRejected()
                         raise ModelError(f"HTTP {resp.status_code} from {url}: {detail}",
                                          transient=resp.status_code in TRANSIENT_STATUS, status=resp.status_code)
                     ctype = resp.headers.get("content-type", "")
@@ -229,6 +256,14 @@ class OpenAIChatAdapter(HttpChatAdapter):
         return CompletionResult(text=text, tool_calls=calls, finish_reason=choices[0].get("finish_reason"),
                                 usage=_usage(data.get("usage")) if data.get("usage") else None,
                                 reasoning=msg.get("reasoning_content") or msg.get("reasoning") or "")
+
+
+# Base URLs of servers that rejected ``stream_options`` (process-wide; adapters are created per request).
+_NO_STREAM_USAGE: set[str] = set()
+
+
+class _StreamOptionsRejected(Exception):
+    pass
 
 
 def _usage(u: dict[str, Any] | None) -> Usage | None:

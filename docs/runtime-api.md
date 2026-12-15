@@ -14,7 +14,7 @@ Start it with `kodex serve [--port 8484]` (or `kodex desktop`, which also serves
 | `GET /api/mcp` | `project_path?` | `{servers: [{id, transport, command, args, url, enabled, trust, tools, disabled_tools, env_allow, env (names only), headers_env, timeout_seconds, status}]}`; `status` (`{running, error, server_info, tools}`) is set once the project's servers have started |
 | `POST /api/mcp/{id}/test` | `{project_path?}` | starts the server in a scratch manager, lists its tools, stops it: `{id, running, error, server_info, tools: [{name, tool, description, read_only, auto_allowed}]}` (404 if unknown) |
 | `GET /api/agents` | | roles with descriptions, model routes, tool scopes, `delegable`, `writer` and budget `limits` |
-| `POST /api/models` | `{base_url, model_name, model_id?, api_key_env?, context_window?, tool_call_mode?, make_default?}` | adds the model to the user config, `{id, path}` |
+| `POST /api/models` | `{base_url, model_name, model_id?, api_key_env?, context_window?, tool_call_mode?, thinking?, make_default?}` | adds the model to the user config, `{id, path}` |
 | `POST /api/models/default` | `{id}` | sets the default model |
 | `POST /api/models/discover` | `{base_url, api_key_env?}` | `{models}` from the endpoint's `/v1/models` |
 | `POST /api/models/{ref}/test` | | capability report |

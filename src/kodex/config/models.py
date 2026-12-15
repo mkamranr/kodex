@@ -35,6 +35,9 @@ class ToolCallMode(str, Enum):
     AUTO = "auto"      # native, falling back to parsing tool calls out of text
 
 
+ThinkingLevel = Literal["default", "off", "low", "medium", "high"]
+
+
 class ModelCapabilities(Strict):
     streaming: bool = True
     tools: bool = True
@@ -52,9 +55,18 @@ class ModelConfig(Strict):
     top_p: float | None = None
     tool_call_mode: ToolCallMode = ToolCallMode.AUTO
     capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
+    thinking: ThinkingLevel = Field(default="default", description=(
+        "Reasoning control for thinking models: off disables thinking (chat_template_kwargs.enable_thinking=false), "
+        "low/medium/high set reasoning effort, default sends nothing. extra_body overrides it."))
     extra_body: dict[str, Any] = Field(default_factory=dict, description="Merged into every request (e.g. vLLM chat_template_kwargs)")
     cost_per_1k_input: float | None = Field(default=None, ge=0, description="Optional, for local cost estimates only")
     cost_per_1k_output: float | None = Field(default=None, ge=0, description="Optional, for local cost estimates only")
+
+    @field_validator("thinking", mode="before")
+    @classmethod
+    def _yaml_off(cls, v: Any) -> Any:
+        # YAML 1.1 reads a bare `off` as false; accept it rather than rejecting `thinking: off`.
+        return "off" if v is False else v
 
     @model_validator(mode="after")
     def _limits(self) -> "ModelConfig":

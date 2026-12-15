@@ -10,6 +10,7 @@ export function ModelForm({ onAdded, compact }: { onAdded: (id: string) => void;
   const [model, setModel] = useState("");
   const [ctx, setCtx] = useState(32768);
   const [mode, setMode] = useState("auto");
+  const [thinking, setThinking] = useState("default");
   const [protocol, setProtocol] = useState("openai-chat-completions");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export function ModelForm({ onAdded, compact }: { onAdded: (id: string) => void;
     setBusy(true); setErr(null);
     try {
       const r = await client.addModel({ base_url: baseUrl, model_name: model, api_key_env: keyEnv || undefined,
-                                        context_window: ctx, tool_call_mode: mode, protocol, make_default: true });
+                                        context_window: ctx, tool_call_mode: mode, thinking, protocol, make_default: true });
       toast(`Connected ${r.id}`);
       onAdded(r.id);
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
@@ -65,6 +66,16 @@ export function ModelForm({ onAdded, compact }: { onAdded: (id: string) => void;
           </label>
         </div>
       )}
+      <label className="field">Thinking (reasoning models)
+        <select className="select" style={{ width: "100%" }} value={thinking} onChange={(e) => setThinking(e.target.value)}>
+          <option value="default">Server default</option>
+          <option value="off">Off: fastest, acts immediately</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High: slowest</option>
+        </select>
+        <span className="hint">On slow servers, thinking can take many minutes per step. Choose Off if the agent seems stuck thinking.</span>
+      </label>
       {!compact && (
         <label className="field">API protocol
           <select className="select" style={{ width: "100%" }} value={protocol} onChange={(e) => setProtocol(e.target.value)}>

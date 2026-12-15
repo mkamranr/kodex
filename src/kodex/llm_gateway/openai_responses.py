@@ -70,6 +70,8 @@ class OpenAIResponsesAdapter(HttpChatAdapter):
                 body["parallel_tool_calls"] = False
         if json_mode:
             body["text"] = {"format": {"type": "json_object"}}
+        if self.model.thinking != "default":
+            body["reasoning"] = {"effort": "minimal" if self.model.thinking == "off" else self.model.thinking}
         body.update(self.model.extra_body)
         return body
 

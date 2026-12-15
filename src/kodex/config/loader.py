@@ -312,7 +312,7 @@ privacy:
 def add_model_to_user_config(*, base_url: str, model_name: str, model_id: str | None = None,
                              provider_id: str | None = None, api_key_env: str | None = None,
                              context_window: int = 32768, max_output_tokens: int | None = None,
-                             tool_call_mode: str = "auto", make_default: bool = True,
+                             tool_call_mode: str = "auto", make_default: bool = True, thinking: str = "default",
                              protocol: str = "openai-chat-completions",
                              path: Path | None = None) -> tuple[str, Path]:
     """Add (or replace) a model under the provider with ``base_url`` in the user config. Returns (model_id, path)."""
@@ -340,7 +340,8 @@ def add_model_to_user_config(*, base_url: str, model_name: str, model_id: str | 
         providers.append(prov)
     prov["models"] = [m for m in prov.get("models", []) if m.get("id") != model_id]
     prov["models"].append({"id": model_id, "model_name": model_name, "context_window": context_window,
-                           "max_output_tokens": max_output_tokens, "tool_call_mode": tool_call_mode})
+                           "max_output_tokens": max_output_tokens, "tool_call_mode": tool_call_mode,
+                           **({"thinking": thinking} if thinking != "default" else {})})
     if make_default or not raw.get("default_model"):
         raw["default_model"] = model_id
     try:

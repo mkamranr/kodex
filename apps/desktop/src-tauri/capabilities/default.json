@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: the runtime_info command and the folder picker only.",
+  "description": "Main window: the runtime_info command, the folder picker, and flashing the taskbar when an approval is waiting.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default", "core:window:allow-request-user-attention", "dialog:allow-open"]
 }

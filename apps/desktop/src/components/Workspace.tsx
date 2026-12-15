@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentInfo, ApprovalRequest, ConfigInfo, KodexEvent, Profile, SessionDetail, WorkflowInfo } from "../api/types";
+import { attentionTitle, requestAttention, shouldAlert } from "../state/attention";
 import { emptyTimeline, fromHistory, pendingApprovals, reduce, type TimelineState } from "../state/timeline";
 import { ApprovalDock } from "./ApprovalDock";
 import { Composer } from "./Composer";
@@ -64,6 +65,16 @@ export function Workspace({ sessionId, config, agents, branch, onSessionChanged,
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const approvals = useMemo(() => pendingApprovals(state), [state]);
+
+  // A question for the user can block the agent for hours if nobody notices: badge the title, flash the taskbar.
+  const askedRef = useRef(0);
+  useEffect(() => {
+    const n = approvals.length;
+    document.title = attentionTitle(n);
+    if (shouldAlert(askedRef.current, n, document.hasFocus())) void requestAttention();
+    askedRef.current = n;
+  }, [approvals.length]);
+  useEffect(() => () => { document.title = attentionTitle(0); }, []);
   const running = state.running;
   const waiting = useMemo(() => new Set(approvals.map((a) => a.details?.task_id).filter(Boolean) as string[]), [approvals]);
 

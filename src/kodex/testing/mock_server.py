@@ -41,6 +41,7 @@ class MockState:
     embedding_requests: list[dict[str, Any]] = field(default_factory=list)
     embedding_dims: int = 64
     embedding_error: int = 0  # non-zero: /v1/embeddings fails with this HTTP status
+    reject_stream_options: bool = False  # emulate servers that reject stream_options with HTTP 400
 
 
 def mock_embedding(text: str, dims: int = 64) -> list[float]:
@@ -115,6 +116,9 @@ def create_app(state: MockState | None = None) -> FastAPI:
     async def chat(request: Request):
         body = await request.json()
         state.requests.append(body)
+        if state.reject_stream_options and "stream_options" in body:
+            return JSONResponse({"error": {"message": "Unrecognized request argument: stream_options"}},
+                                status_code=400)
         step = _next_step(state, body)
         if step.get("delay"):
             await asyncio.sleep(float(step["delay"]))
@@ -158,6 +162,10 @@ def create_app(state: MockState | None = None) -> FastAPI:
                 for i in range(0, len(args), 11):
                     yield chunk({"tool_calls": [{"index": idx, "function": {"arguments": args[i:i + 11]}}]})
             yield chunk({}, finish)
+            if (body.get("stream_options") or {}).get("include_usage"):
+                yield "data: " + json.dumps({"id": "chatcmpl-mock", "object": "chat.completion.chunk", "model": model,
+                                             "choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5,
+                                                                      "total_tokens": 15}}) + "\n\n"
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream")

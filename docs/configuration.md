@@ -41,8 +41,9 @@ providers:
           parallel_tool_calls: true
           json_mode: false
           system_role: true         # false merges system prompt into the first user message
-        extra_body:                 # merged into every request (server-specific options)
-          chat_template_kwargs: {enable_thinking: false}
+        thinking: default           # reasoning models: default | off | low | medium | high (see below)
+        extra_body:                 # merged into every request (server-specific options; overrides `thinking`)
+          top_k: 20
         cost_per_1k_input: 0.0      # optional; only for the local cost estimate in usage summaries
         cost_per_1k_output: 0.0
 
@@ -117,6 +118,20 @@ team:                               # multi-agent mode (see architecture.md, "Mu
 ```
 
 `max_tokens` counts prompt and completion tokens across an agent's requests. It is only enforced when the server reports usage. Team settings live only in the user config. A project's `.kodex/config.yaml` cannot set them.
+
+### Thinking models
+
+Reasoning models (Qwen3, gpt-oss and similar) can spend minutes thinking before each action, and on a slow server a single step can use the whole `max_output_tokens` budget without doing anything. `thinking` controls this per model:
+
+| Value | Sent to the server |
+|---|---|
+| `default` | nothing; the server decides |
+| `off` | `chat_template_kwargs: {enable_thinking: false}` (Responses API: `reasoning.effort: minimal`) |
+| `low`, `medium`, `high` | `reasoning_effort: <value>` (Responses API: `reasoning.effort`) |
+
+`extra_body` is applied afterwards and wins. The Anthropic Messages adapter ignores `thinking`.
+
+When a step ends at the output limit with only reasoning, Kodex keeps the reasoning as notes, tells the model to act, and runs the retry with thinking off (for models whose `thinking` is set to something other than `default`). If that happens twice in a row the task stops with an explanation. Choose `off` when the server is slow (a few tokens per second).
 
 ## Project config (`.kodex/config.yaml`)
 

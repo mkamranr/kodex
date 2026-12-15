@@ -64,11 +64,17 @@ class ModelGateway:
         return [ref, *self.config.fallback_models.get(ref, [])]
 
     async def stream_with_fallback(self, ref: str, messages: list[ChatMessage], tools: list[ToolSpec],
-                                   on_fallback=None) -> AsyncIterator[tuple[ChatAdapter, StreamEvent]]:
-        """Stream from ``ref``; if it fails before producing output, try configured fallbacks."""
+                                   on_fallback=None, thinking: str | None = None
+                                   ) -> AsyncIterator[tuple[ChatAdapter, StreamEvent]]:
+        """Stream from ``ref``; if it fails before producing output, try configured fallbacks.
+
+        ``thinking`` overrides the model's thinking level for this call, but only for models whose level is set
+        explicitly: for ``default`` Kodex doesn't know which reasoning control the server understands."""
         last: ModelError | None = None
         for i, cand in enumerate(self.candidates(ref)):
             adapter = self.adapter(cand)
+            if thinking and adapter.model.thinking != "default":
+                adapter.model = adapter.model.model_copy(update={"thinking": thinking})
             produced = False
             try:
                 async for ev in adapter.stream_chat(messages, tools):

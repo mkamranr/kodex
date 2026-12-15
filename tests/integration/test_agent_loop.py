@@ -524,3 +524,37 @@ async def test_empty_workspace_is_treated_as_a_new_project(harness, tmp_path, re
     h2 = harness([{"text": "ok"}])  # an existing project gets no such guidance
     await h2.session(repo).run("Explain")
     assert "# New project" not in h2.state.requests[0]["messages"][0]["content"]
+
+
+OVERFLOW = {"reasoning": "Plan: graph.py with nodes, then README.", "finish_reason": "length"}
+
+
+async def test_reasoning_overflow_keeps_notes_and_retries_with_thinking_off(harness, repo):
+    """A step that spends the whole output budget thinking isn't thrown away: its reasoning becomes notes, the model
+    is told to act, and the retry runs with thinking off."""
+    h = harness([OVERFLOW, {"tool_calls": [call("read_file", path="calc/ops.py")]}, {"text": "Done."}])
+    h.config.providers[0].models[0].thinking = "low"
+    r = await h.session(repo).run("Build it")
+    assert r.status == "completed", r.error
+    assert h.state.requests[0]["reasoning_effort"] == "low"
+    retry = h.state.requests[1]
+    assert retry["chat_template_kwargs"] == {"enable_thinking": False} and "reasoning_effort" not in retry
+    assert "Plan: graph.py with nodes" in retry["messages"][-2]["content"]
+    assert "act now" in retry["messages"][-1]["content"]
+    assert h.state.requests[2]["reasoning_effort"] == "low"  # back to the configured level afterwards
+    warnings = [e.data["message"] for e in h.events if e.type.value == "warning"]
+    assert any("retrying with thinking off" in w for w in warnings)
+
+
+async def test_repeated_reasoning_overflow_fails_with_a_clear_reason(harness, repo):
+    h = harness([OVERFLOW, OVERFLOW, {"text": "never reached"}])
+    r = await h.session(repo).run("Build it")
+    assert r.status == "failed"
+    assert "entire output budget" in r.error and "thinking" in r.error
+    assert "chat_template_kwargs" not in h.state.requests[1]  # thinking "default": no server-specific switch
+
+
+async def test_system_prompt_asks_for_brief_reasoning(harness, repo):
+    h = harness([{"text": "ok"}])
+    await h.session(repo).run("Explain")
+    assert "# Working style" in h.state.requests[0]["messages"][0]["content"]

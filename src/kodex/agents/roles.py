@@ -166,9 +166,11 @@ def get_role(name: str) -> Role:
 
 NEW_PROJECT_BUILD = """The workspace is empty: this is a new project, not an existing codebase. Do not explore it; list_dir, find_files, search, repo_map and git have nothing to show. Start building straight away:
 1. Briefly state the layout you will create (a few files, smallest version that works).
-2. Create each file with write_file, complete contents, one file per call. Include a dependency manifest (requirements.txt, pyproject.toml, package.json, ...) and a short README with run instructions.
+2. Create each file with write_file, complete contents, one file per call, starting with the first file right away. Keep files small (under about 200 lines; split larger programs into modules). Include a dependency manifest (requirements.txt, pyproject.toml, package.json, ...) and a short README with run instructions.
 3. Install dependencies and run the program or its tests with run_command to prove it works; fix what fails.
 4. Report what you built and how to run it."""
+
+WORKING_STYLE = """Keep your private reasoning brief and act through tools. Never write out file contents or long code in your reasoning: put code straight into write_file or edit_file. Work in small steps, one file or one change per tool call; output is limited, so a long deliberation can use it all up before you act."""
 
 NEW_PROJECT_PLAN = """The workspace is empty: this is a new project, not an existing codebase. Do not explore it; there is nothing to find. Write the plan for the new project directly: the files to create, the dependencies, and how to run and test it."""
 
@@ -187,6 +189,7 @@ def build_system_prompt(role: Role, *, workspace: str, shell: str, profile: str,
         parts.append(f"- Git: {git_info}")
     if project_commands:
         parts.append("- Project commands: " + "; ".join(f"{k}: `{v}`" for k, v in project_commands.items()))
+    parts += ["", "# Working style", WORKING_STYLE]
     parts += ["", "# Repository map", repo_map]
     if new_project:
         parts += ["", "# New project", NEW_PROJECT_BUILD if "write_file" in tool_names else NEW_PROJECT_PLAN]

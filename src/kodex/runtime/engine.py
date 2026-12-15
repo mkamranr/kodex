@@ -42,6 +42,11 @@ from kodex.tools.shell import default_shell_name
 
 T = TypeVar("T")
 
+REASONING_NOTES_CHARS = 6_000
+OVERFLOW_NUDGE = ("Your reasoning used up the whole output limit before you acted, so nothing was done. Stop planning "
+                  "and act now: make the next tool call immediately. Write one small file per call, and never draft "
+                  "file contents or long code in your reasoning.")
+
 
 def running_as_admin() -> bool:
     if hasattr(os, "geteuid"):
@@ -208,6 +213,8 @@ class Session:
         self.can_delegate = True  # False for delegated agents: no recursive delegation
         self.use_mcp = True  # False for delegated agents: MCP servers run against the main workspace only
         self.tokens_used = 0
+        self._last_finish: str | None = None
+        self._last_reasoning = ""
         self.token_limit: int | None = None
         self.children: dict[str, "Session"] = {}  # running delegated agents, by task id
         self.requested_skills: list[str] = []  # explicit skills for the current run (--skill / API)
@@ -427,6 +434,8 @@ class Session:
         repeat = 0
         error_streak = 0
         empty_streak = 0
+        overflow_streak = 0
+        thinking_next: str | None = None
         max_steps = self.config.execution.max_steps
         try:
             if workflow is not None:
@@ -446,7 +455,8 @@ class Session:
                 if stats["elided_tool_results"] or stats["dropped_messages"] or stats["truncated"]:
                     await self.emit(EventType.WARNING, {"message": "Context trimmed to fit the model window", **stats})
                 messages = [ChatMessage("system", system), *fitted]
-                text, calls = await self._race(self._call_model(model_ref, messages, specs))
+                text, calls = await self._race(self._call_model(model_ref, messages, specs, thinking=thinking_next))
+                thinking_next = None
                 if self.token_limit and self.tokens_used > self.token_limit:
                     if calls or text:
                         self.store.append_messages(self.id, [ChatMessage("assistant", text or "(stopped)")],
@@ -457,7 +467,29 @@ class Session:
                 assistant = ChatMessage("assistant", text or None, tool_calls=calls)
                 await self.emit(EventType.MESSAGE_COMPLETED, {"text": text, "tool_calls": [
                     {"id": c.id, "name": c.name, "arguments": c.arguments} for c in calls]})
+                if calls:
+                    overflow_streak = 0
                 if not calls:
+                    if not text.strip() and self._last_finish == "length":
+                        # The model spent its whole output budget thinking. Keep what it worked out, push it to
+                        # act, and (where the model's thinking control is known) retry with thinking off.
+                        overflow_streak += 1
+                        notes = self._last_reasoning.strip()[-REASONING_NOTES_CHARS:]
+                        self.store.append_messages(self.id, [
+                            ChatMessage("assistant", "(My reasoning was cut off at the output limit. Notes so far:)\n"
+                                        + notes if notes else "(My response was cut off at the output limit.)"),
+                            ChatMessage("user", OVERFLOW_NUDGE)], self.turn_id)
+                        if overflow_streak >= 2:
+                            return await self._finish(TurnResult("failed", steps=step, error=(
+                                f"The model spent its entire output budget ({adapter.model.max_output_tokens:,} "
+                                "tokens) reasoning without acting, twice in a row. Set thinking to off or low for "
+                                "this model, or raise max_output_tokens.")), role)
+                        switch = adapter.model.thinking not in ("default", "off")
+                        thinking_next = "off" if switch else None
+                        await self.emit(EventType.WARNING, {"message": (
+                            "The model used its whole output budget thinking without acting; "
+                            + ("retrying with thinking off." if switch else "asking it to act now."))})
+                        continue
                     if not text.strip():
                         empty_streak += 1
                         self.store.append_messages(self.id, [ChatMessage("assistant", "(empty response)"),
@@ -512,9 +544,13 @@ class Session:
             result = TurnResult("failed", steps=result.steps, error=str(e))
         return await self._finish(result, role)
 
-    async def _call_model(self, model_ref: str, messages: list[ChatMessage], specs: list[ToolSpec]
-                          ) -> tuple[str, list[ToolCall]]:
+    async def _call_model(self, model_ref: str, messages: list[ChatMessage], specs: list[ToolSpec], *,
+                          thinking: str | None = None) -> tuple[str, list[ToolCall]]:
+        """One model step. Also records the finish reason and the reasoning tail in ``_last_finish`` and
+        ``_last_reasoning``."""
         t0 = time.monotonic()
+        reasoning: list[str] = []
+        reasoning_len = 0
         await self.emit(EventType.MODEL_REQUEST, {"model": model_ref, "messages": len(messages), "tools": len(specs)})
         text_parts: list[str] = []
         calls: list[ToolCall] = []
@@ -525,12 +561,18 @@ class Session:
         def on_fallback(frm: str, to: str, why: str) -> None:
             asyncio.ensure_future(self.emit(EventType.RETRY, {"message": f"Model {frm} failed ({why}); falling back to {to}"}))
 
-        async for adapter, ev in self.runtime.gateway.stream_with_fallback(model_ref, messages, specs, on_fallback):
+        async for adapter, ev in self.runtime.gateway.stream_with_fallback(model_ref, messages, specs, on_fallback,
+                                                                           thinking=thinking):
             served = f"{adapter.provider.id}/{adapter.model.id}"
             if isinstance(ev, TextDelta):
                 text_parts.append(ev.text)
                 await self.emit(EventType.MESSAGE_DELTA, {"text": ev.text})
             elif isinstance(ev, ReasoningDelta):
+                reasoning.append(ev.text)
+                reasoning_len += len(ev.text)
+                if reasoning_len > 4 * REASONING_NOTES_CHARS:
+                    reasoning[:] = ["".join(reasoning)[-REASONING_NOTES_CHARS:]]
+                    reasoning_len = len(reasoning[0])
                 await self.emit(EventType.REASONING_DELTA, {"text": ev.text})
             elif isinstance(ev, ToolCallsReady):
                 calls = ev.calls
@@ -541,9 +583,12 @@ class Session:
         await self.emit(EventType.MODEL_RESPONSE, {
             "model": served, "finish_reason": finish, "seconds": round(time.monotonic() - t0, 2),
             "usage": usage.__dict__ if usage else None, "tool_calls": len(calls)})
-        if finish == "length" and not calls:
+        text = "".join(text_parts)
+        if finish == "length" and not calls and text.strip():
             await self.emit(EventType.WARNING, {"message": "Model output hit max_output_tokens; response may be cut off"})
-        return "".join(text_parts), calls
+        self._last_finish = finish
+        self._last_reasoning = "".join(reasoning)[-REASONING_NOTES_CHARS:]
+        return text, calls
 
     async def _start_workflow(self, tools: ToolRegistry, wf: Any, tasks: list[dict[str, Any]]) -> None:
         """Run a workflow template's graph as the lead agent's first step: one ``delegate`` call through the

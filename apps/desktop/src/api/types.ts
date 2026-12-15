@@ -101,6 +101,7 @@ export interface ModelInfo {
   context_window: number;
   max_output_tokens: number;
   tool_call_mode: string;
+  thinking?: string;
   capabilities: Record<string, boolean>;
 }
 

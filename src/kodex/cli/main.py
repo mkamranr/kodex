@@ -276,10 +276,11 @@ def models_list() -> None:
     if not cfg.all_models():
         console.print("No models configured. Run [bold]kodex models add[/].")
         return
-    t = Table("model", "provider", "server model name", "context", "tools", "stream", "default")
+    t = Table("model", "provider", "server model name", "context", "tools", "thinking", "stream", "default")
     for p, m in cfg.all_models():
         t.add_row(m.id, f"{p.id} [dim]{p.base_url}[/]", m.model_name, str(m.context_window),
-                  m.tool_call_mode.value if m.capabilities.tools else "text", "✔" if m.capabilities.streaming else "✖",
+                  m.tool_call_mode.value if m.capabilities.tools else "text", m.thinking,
+                  "✔" if m.capabilities.streaming else "✖",
                   "★" if cfg.default_model == m.id else "")
     console.print(t)
     if cfg.agent_routes:
@@ -347,6 +348,8 @@ def models_add(
     context_window: Optional[int] = typer.Option(None, "--context-window"),
     max_output: Optional[int] = typer.Option(None, "--max-output-tokens"),
     tool_mode: str = typer.Option("auto", "--tool-call-mode", help="native | text | auto"),
+    thinking: str = typer.Option("default", "--thinking",
+                                 help="default | off | low | medium | high (reasoning control for thinking models)"),
     protocol: str = typer.Option("openai-chat-completions", "--protocol",
                                  help="openai-chat-completions | openai-responses | anthropic-messages"),
     make_default: bool = typer.Option(True, "--default/--no-default"),
@@ -391,7 +394,7 @@ def models_add(
         model_id, path = add_model_to_user_config(
             base_url=base_url, model_name=model_name, model_id=model_id, provider_id=provider_id,
             api_key_env=api_key_env, context_window=context_window, max_output_tokens=max_output,
-            tool_call_mode=tool_mode, make_default=make_default, protocol=protocol)
+            tool_call_mode=tool_mode, make_default=make_default, protocol=protocol, thinking=thinking)
     except (ConfigError, ValueError) as e:
         _fail(f"Could not save configuration: {e}")
         return

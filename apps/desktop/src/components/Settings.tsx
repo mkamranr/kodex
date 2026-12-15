@@ -62,7 +62,7 @@ function Models({ config, onConfigChanged }: { config: ConfigInfo; onConfigChang
     <>
       <h2>Models</h2>
       <table className="table">
-        <thead><tr><th>Model</th><th>Server</th><th>Context</th><th>Tool calling</th><th /></tr></thead>
+        <thead><tr><th>Model</th><th>Server</th><th>Context</th><th>Tool calling</th><th>Thinking</th><th /></tr></thead>
         <tbody>
           {config.models.map((m) => {
             const rep = reports[m.id];
@@ -73,6 +73,7 @@ function Models({ config, onConfigChanged }: { config: ConfigInfo; onConfigChang
                 <td className="mono">{m.base_url}</td>
                 <td>{m.context_window.toLocaleString()}</td>
                 <td>{m.capabilities.tools === false ? "text" : m.tool_call_mode}</td>
+                <td>{m.thinking && m.thinking !== "default" ? m.thinking : "server default"}</td>
                 <td style={{ textAlign: "right" }}>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                     {config.default_model !== m.id && <button className="btn small" onClick={() => void makeDefault(m.id)}>Make default</button>}

@@ -148,6 +148,9 @@ def classify_segment(segment: str) -> tuple[Risk, list[str]]:
     low = [a.lower() for a in args]
     joined = " ".join(args)
 
+    if len(low) == 1 and low[0] in ("--version", "-v", "version") and cmd not in PRIV_CMDS | DESTRUCTIVE_CMDS:
+        return Risk.READ, []  # version probes (python --version, node -v, dotnet --version)
+
     if cmd in PRIV_CMDS:
         return Risk.PRIVILEGE, [f"'{cmd}' escalates privileges"]
     if cmd in ("start-process",) and any(a.lower() == "runas" for a in args):

@@ -116,7 +116,7 @@ export class KodexClient {
   }
   testModel(ref: string) { return this.req<CapabilityReport>("POST", `/api/models/${encodeURIComponent(ref)}/test`); }
   addModel(body: { base_url: string; model_name: string; id?: string; api_key_env?: string; context_window?: number;
-                   tool_call_mode?: string; protocol?: string; make_default?: boolean }) {
+                   tool_call_mode?: string; thinking?: string; protocol?: string; make_default?: boolean }) {
     return this.req<{ id: string; config_path: string }>("POST", "/api/models", body);
   }
   discoverModels(base_url: string, api_key_env?: string, protocol?: string) {
