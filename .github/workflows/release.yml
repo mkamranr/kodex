@@ -93,9 +93,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p out
-          find apps/desktop/src-tauri/target/release/bundle -type f \
+          # Only the Kodex installers; the bundle folders also hold build tools such as linuxdeploy.
+          find apps/desktop/src-tauri/target/release/bundle -type f -name "Kodex_*" \
             \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" -o -name "*.deb" -o -name "*.AppImage" \) \
             -exec cp {} out/ \;
+          test -n "$(ls out)" || { echo "No installers were produced"; exit 1; }
           ls -la out
       - uses: actions/upload-artifact@v4
         with:

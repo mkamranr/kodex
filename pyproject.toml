@@ -32,6 +32,8 @@ packages = ["src/kodex"]
 artifacts = ["src/kodex/server/ui/**"]
 
 [tool.hatch.build.targets.sdist]
+# The Python package only; the desktop app (and its node_modules) is built and released separately.
+only-include = ["src", "tests", "docs", "README.md", "LICENSE", "pyproject.toml"]
 # `python -m build` makes the wheel from the sdist, so the built UI has to be in the sdist too.
 artifacts = ["src/kodex/server/ui/**"]
 
