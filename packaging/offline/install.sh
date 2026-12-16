@@ -57,7 +57,9 @@ else
   # 2. Every wheel must be listed (pip would install an unlisted wheel from the directory).
   for whl in "$HERE"/wheels/*.whl; do
     name="$(basename "$whl")"
-    grep -q "[ *]\./$name\$\|[ *]$name\$" "$HERE/SHA256SUMS" || fail "wheel not listed in SHA256SUMS: $name"
+    # Exact match on the file field ("<hash>  ./name" or "<hash> *name"); portable to BSD/macOS tools.
+    awk -v n="$name" '{ f = $2; sub(/^\*/, "", f); sub(/^\.\//, "", f); if (f == n) found = 1 } END { exit !found }' \
+      "$HERE/SHA256SUMS" || fail "wheel not listed in SHA256SUMS: $name"
   done
 
   # 3. Checksums (integrity).
