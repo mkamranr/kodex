@@ -253,7 +253,7 @@ class EditFile(Tool):
                                     "to make it unique or set replace_all=true.")
         updated = text.replace(old, new) if a.replace_all else text.replace(old, new, 1)
         if updated == text:
-            return ToolResult.error("new_text is identical to old_text; nothing to change.")
+            return ToolResult.error("new_text is identical to old_text; nothing to change.", kind="noop")
         preview = _preview_diff(text, updated, rel)
         await ctx.authorize(Action(ActionKind.WRITE, self.name, f"Edit {rel}", target=rel, details={"preview": preview}))
         ctx.tracker.before_write(rel)
@@ -410,6 +410,8 @@ class RunTests(Tool):
         timeout_seconds: float | None = Field(None, gt=0, le=3600)
 
     async def run(self, ctx: ToolContext, a: Args) -> ToolResult:
+        if ctx.commands is not None:
+            ctx.project_commands = ctx.commands()
         cmd = a.command or ctx.project_commands.get("test")
         if not cmd:
             return ToolResult.error("No test command is configured or detected. Pass `command`, or add "

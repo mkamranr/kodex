@@ -167,10 +167,10 @@ def get_role(name: str) -> Role:
 NEW_PROJECT_BUILD = """The workspace is empty: this is a new project, not an existing codebase. Do not explore it; list_dir, find_files, search, repo_map and git have nothing to show. Start building straight away:
 1. Briefly state the layout you will create (a few files, smallest version that works).
 2. Create each file with write_file, complete contents, one file per call, starting with the first file right away. Keep files small (under about 200 lines; split larger programs into modules). Include a dependency manifest (requirements.txt, pyproject.toml, package.json, ...) and a short README with run instructions.
-3. Install dependencies and run the program or its tests with run_command to prove it works; fix what fails.
+3. Install dependencies and run the program or its tests with run_command to prove it works; fix what fails. For Python, create a virtual environment first (python -m venv .venv) and install and run everything with its interpreter, never the global Python; run_tests then uses it automatically.
 4. Report what you built and how to run it."""
 
-WORKING_STYLE = """Keep your private reasoning brief and act through tools. Never write out file contents or long code in your reasoning: put code straight into write_file or edit_file. Work in small steps, one file or one change per tool call; output is limited, so a long deliberation can use it all up before you act."""
+WORKING_STYLE = """Keep your private reasoning brief and act through tools. Never write out file contents or long code in your reasoning: put code straight into write_file or edit_file. Work in small steps, one file or one change per tool call; output is limited, so a long deliberation can use it all up before you act. When a test still fails after a fix, check whether the test's expected value is right (work it out) before changing the code again."""
 
 NEW_PROJECT_PLAN = """The workspace is empty: this is a new project, not an existing codebase. Do not explore it; there is nothing to find. Write the plan for the new project directly: the files to create, the dependencies, and how to run and test it."""
 

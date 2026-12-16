@@ -84,6 +84,20 @@ def test_repo_map(tmp_path):
     assert "Python" in m.render()
 
 
+@pytest.mark.parametrize("layout,expected", [
+    ((".venv", "Scripts", "python.exe"), ".venv\\Scripts\\python.exe"),
+    (("venv", "bin", "python"), "venv/bin/python"),
+])
+def test_test_command_uses_the_project_virtualenv(tmp_path, layout, expected):
+    """A global interpreter can have broken site packages; the project's own virtualenv is what its tests need."""
+    root = make_repo(tmp_path)
+    exe = root.joinpath(*layout)
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    m = RepoScanner(root, IgnoreRules(root)).repo_map()
+    assert m.suggested_commands["test"] == f"{expected} -m pytest -q"
+
+
 @pytest.mark.parametrize("use_rg", [True, False])
 def test_search_excludes_ignored_and_secret(tmp_path, monkeypatch, use_rg):
     root = make_repo(tmp_path)

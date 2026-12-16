@@ -558,3 +558,33 @@ async def test_system_prompt_asks_for_brief_reasoning(harness, repo):
     h = harness([{"text": "ok"}])
     await h.session(repo).run("Explain")
     assert "# Working style" in h.state.requests[0]["messages"][0]["content"]
+
+
+async def test_run_tests_finds_the_command_of_a_project_created_during_the_task(harness, tmp_path):
+    """The session starts in an empty folder; the test command must come from the pyproject.toml the agent wrote."""
+    empty = tmp_path / "new-app"
+    empty.mkdir()
+    h = harness([{"tool_calls": [call("write_file", path="pyproject.toml", content="[project]\nname = 'x'\n")]},
+                 {"tool_calls": [call("run_tests")]}, {"text": "Done."}])
+    h.config.project.test_command = None
+    await h.session(empty).run("Create a project")
+    result = [e.data for e in h.events if e.type.value == "tool.result" and e.data["name"] == "run_tests"][0]
+    assert "No test command" not in result["content"]
+    assert result["data"]["command"] == "python -m pytest -q"
+
+
+NOOP_EDIT = {"tool_calls": [call("edit_file", path="calc/ops.py", old_text="def add", new_text="def add")]}
+
+
+async def test_repeating_without_progress_gets_a_nudge_with_thinking_then_stops(harness, repo):
+    read = {"tool_calls": [call("read_file", path="calc/ops.py")]}
+    h = harness([read] + [NOOP_EDIT] * 7 + [{"text": "never reached"}])
+    h.config.providers[0].models[0].thinking = "off"
+    r = await h.session(repo).run("Fix it")
+    assert r.status == "incomplete", r.error
+    assert "repeated the same action" in r.error and r.steps == 7  # the read, then six edits that change nothing
+    nudged = h.state.requests[4]  # after the third idle step
+    assert "not making progress" in nudged["messages"][-1]["content"]
+    assert nudged["reasoning_effort"] == "low" and "chat_template_kwargs" not in nudged  # thinking on for this step
+    assert h.state.requests[5]["chat_template_kwargs"] == {"enable_thinking": False}     # and off again after
+    assert any("repeating itself" in e.data["message"] for e in h.events if e.type.value == "warning")

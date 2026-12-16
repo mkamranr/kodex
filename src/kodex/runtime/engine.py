@@ -43,6 +43,12 @@ from kodex.tools.shell import default_shell_name
 T = TypeVar("T")
 
 REASONING_NOTES_CHARS = 6_000
+STALL_NUDGE_STEPS = 3   # steps in a row that repeat the previous call or change nothing
+STALL_STOP_STEPS = 6
+STALL_NUDGE = ("You are not making progress: your last steps repeated the same action or changed nothing. Stop and "
+               "re-examine your assumptions. Re-read the latest failure output. If a test keeps failing, check whether "
+               "the test's expected value is itself wrong (work it out) before changing the code again. If you still "
+               "cannot make progress, stop and report what is blocking you.")
 OVERFLOW_NUDGE = ("Your reasoning used up the whole output limit before you acted, so nothing was done. Stop planning "
                   "and act now: make the next tool call immediately. Write one small file per call, and never draft "
                   "file contents or long code in your reasoning.")
@@ -223,7 +229,8 @@ class Session:
         self.ctx = ToolContext(
             workspace=workspace, config=self.config, scanner=self.scanner, rules=self.rules, tracker=self.tracker,
             redact=self.redact, authorize=self._authorize, emit=self._emit_tool_event, cancel=self.cancel_event,
-            git=self.git, project_commands=self.project_commands(), delegate=self._delegate,
+            git=self.git, project_commands=self.project_commands(), commands=self.project_commands,
+            delegate=self._delegate,
             lsp=runtime.lsp_manager(workspace.root))
         if self.uses_semantic_search:
             self.ctx.embeddings = runtime.semantic_search(workspace.root, self.scanner, self.redact)
@@ -439,6 +446,7 @@ class Session:
         error_streak = 0
         empty_streak = 0
         overflow_streak = 0
+        stalled = 0
         thinking_next: str | None = None
         max_steps = self.config.execution.max_steps
         try:
@@ -510,6 +518,7 @@ class Session:
 
                 tool_msgs: list[ChatMessage] = []
                 failures = 0
+                idle = 0  # calls that repeated the previous one exactly or changed nothing
                 for i, call in enumerate(calls):
                     if self.cancel_event.is_set():
                         for rest in calls[i:]:
@@ -527,7 +536,23 @@ class Session:
                     if not res.ok and res.data.get("kind") in ("malformed", "unknown_tool", "exception", "workspace",
                                                                "conflict"):
                         failures += 1
+                    if repeat >= 1 or res.data.get("kind") == "noop":
+                        idle += 1
                     tool_msgs.append(ChatMessage("tool", content, tool_call_id=call.id, name=call.name))
+                stalled = stalled + 1 if idle == len(calls) else 0
+                if stalled >= STALL_STOP_STEPS:
+                    self.store.append_messages(self.id, [assistant, *tool_msgs], self.turn_id)
+                    return await self._finish(TurnResult("incomplete", steps=step, error=(
+                        f"Stopped: the agent repeated the same action or changed nothing for {stalled} steps in a "
+                        "row. Review the last failure and give it more specific guidance, then resume.")), role)
+                if stalled == STALL_NUDGE_STEPS:
+                    tool_msgs.append(ChatMessage("user", STALL_NUDGE))
+                    # Thinking is off for speed; this is when deliberating pays off.
+                    if adapter.model.thinking == "off":
+                        thinking_next = "low"
+                    await self.emit(EventType.WARNING, {"message": "The agent is repeating itself without progress; "
+                                                        "asking it to re-examine its assumptions"
+                                                        + (" with thinking on." if thinking_next else ".")})
                 # Atomic commit: the assistant step and all of its tool results.
                 self.store.append_messages(self.id, [assistant, *tool_msgs], self.turn_id)
                 error_streak = error_streak + 1 if failures == len(calls) else 0

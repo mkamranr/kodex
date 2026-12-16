@@ -76,6 +76,9 @@ class ToolContext:
     shell_changed: set[str] = field(default_factory=set)
     files_read: set[str] = field(default_factory=set)
     project_commands: dict[str, str] = field(default_factory=dict)
+    # Re-detects project commands now (set by the session): files written during the task, such as a new
+    # pyproject.toml or a .venv, change what the test command is.
+    commands: Callable[[], dict[str, str]] | None = None
     # Runs a task graph (team mode); set by the session. Returns the tool result for the orchestrator.
     delegate: Callable[[list[dict[str, Any]]], Awaitable["ToolResult"]] | None = None
     # Symbol index (context/symbols.py); created on first use by the navigation tools unless set up front.

@@ -170,13 +170,23 @@ class RepoScanner:
         )
 
 
+def project_python(root: Path) -> str:
+    """The project's virtual environment interpreter (relative to ``root``) if it has one, else ``python``."""
+    for env in (".venv", "venv"):
+        if (root / env / "Scripts" / "python.exe").is_file():
+            return f"{env}\\Scripts\\python.exe"
+        if (root / env / "bin" / "python").exists():
+            return f"{env}/bin/python"
+    return "python"
+
+
 def detect_commands(root: Path, manifests: list[str]) -> dict[str, str]:
     """Best-effort default build/test commands (KODEX.md / project config take precedence)."""
     cmds: dict[str, str] = {}
     names = {m.rsplit("/", 1)[-1] for m in manifests if "/" not in m}
     exts = {os.path.splitext(m)[1] for m in manifests}
     if "pyproject.toml" in names or "setup.py" in names or "requirements.txt" in names:
-        cmds["test"] = "python -m pytest -q"
+        cmds["test"] = f"{project_python(root)} -m pytest -q"
     if "package.json" in names:
         try:
             import json
