@@ -116,7 +116,13 @@ def _split_segments(command: str) -> list[str]:
     return [s.strip() for s in segments if s.strip()]
 
 
+WIN_PATH_SEP = re.compile(r"\\(?=[\w.$~-])")
+
+
 def _tokens(segment: str) -> list[str]:
+    # Windows paths (C:\venv\Scripts\python.exe) would lose their backslashes to POSIX escaping. A backslash before
+    # a path character escapes nothing meaningful in a POSIX shell either, so read it as a path separator.
+    segment = WIN_PATH_SEP.sub("/", segment)
     try:
         return shlex.split(segment, posix=True)
     except ValueError:

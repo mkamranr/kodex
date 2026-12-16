@@ -108,3 +108,12 @@ def test_session_grant():
     p.grant_for_session(a)
     assert p.evaluate(shell("pytest -q")).decision == Decision.ALLOW
     assert p.evaluate(shell("pytest -x")).decision == Decision.ASK
+
+
+@pytest.mark.parametrize("cmd,risk", [
+    (r"C:\Projects\app\.venv\Scripts\python.exe -m pytest -q", Risk.PROJECT),
+    (r"C:\tools\rm.exe -rf build", Risk.DESTRUCTIVE),
+    (r"\rm -rf build", Risk.DESTRUCTIVE),
+])
+def test_windows_paths_keep_their_separators(cmd, risk):
+    assert assess_command(cmd).risk == risk

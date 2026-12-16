@@ -189,7 +189,10 @@ def test_serve_sse_end_to_end(tmp_path, env, repo, kodex_home):
     port = free_port()
     env = {**env, "KODEX_API_TOKEN": "tok-123"}
     write_config(kodex_home, mport)
-    server = subprocess.Popen([*KODEX, "serve", "--port", str(port)], env=env, stdout=subprocess.PIPE,
+    # Shut down the way the desktop app does (closing stdin): terminate() is a hard kill on Windows, which would
+    # skip the runtime.json cleanup this test checks.
+    server = subprocess.Popen([*KODEX, "serve", "--port", str(port), "--exit-with-stdin"], env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, encoding="utf-8")
     try:
         wait_port(port)
@@ -214,8 +217,12 @@ def test_serve_sse_end_to_end(tmp_path, env, repo, kodex_home):
             detail = c.get(f"/api/sessions/{sid}").json()
             assert detail["last_result"]["text"] == "Two packages: calc and tests."
     finally:
-        server.terminate()
-        server.wait(10)
+        server.stdin.close()
+        try:
+            server.wait(15)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            raise
         mock.terminate()
     assert not (kodex_home / "runtime.json").exists()
 

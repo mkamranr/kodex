@@ -293,6 +293,10 @@ class Session:
         if hasattr(self.approver, "cancel_all"):
             self.approver.cancel_all()  # type: ignore[attr-defined]
 
+    def _reset_cancel(self) -> None:
+        """Start of a run: forget a cancel aimed at the previous one."""
+        self.cancel_event.clear()
+
     async def _race(self, aw: Awaitable[T]) -> T:
         """Await ``aw`` unless the user cancels first."""
         task = asyncio.ensure_future(aw)
@@ -363,11 +367,11 @@ class Session:
         if workflow:
             wf = self.resolve_workflow(workflow, prompt, workflow_vars)  # errors before the task starts
             async with self._busy:
-                self.cancel_event.clear()
+                self._reset_cancel()
                 self.requested_skills = list(skills or [])
                 return await self._turn(prompt, get_role("orchestrator"), workflow=wf)
         async with self._busy:
-            self.cancel_event.clear()
+            self._reset_cancel()
             self.requested_skills = list(skills or [])
             plan_first = self.config.execution.plan_approval if plan_first is None else plan_first
             role = role or self.record.role or "orchestrator"

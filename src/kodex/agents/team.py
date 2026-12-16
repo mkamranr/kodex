@@ -210,10 +210,19 @@ class ChildAgent(Session):
             self.ctx.tracker = self.tracker  # type: ignore[assignment]
         self.ctx.redact = parent.redact
 
+    _cancel_requested = False
+
     def cancel(self) -> None:
         # Only this agent: its own pending approval is withdrawn by the cancellation race in request_approval;
         # the shared approver's other questions (from sibling agents) stay open.
+        self._cancel_requested = True
         self.cancel_event.set()
+
+    def _reset_cancel(self) -> None:
+        # A child runs once. It is registered before run() starts, so a cancel that arrives in between (its own or
+        # the team's) must survive the reset at the start of the run.
+        if not (self._cancel_requested or self.parent.cancel_event.is_set()):
+            self.cancel_event.clear()
 
     async def emit(self, type_: EventType, data: dict[str, Any] | None = None) -> None:
         await self.parent.bus.publish(Event(type=type_, session_id=self.parent.id, turn_id=self.turn_id,

@@ -9,6 +9,8 @@
 Kodex reads your repository, plans, edits files, runs your tests and hands you a reviewable diff,<br>
 with every action checked by a policy engine that lives outside the model.
 
+[![CI](https://github.com/mkamranr/kodex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mkamranr/kodex/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mkamranr/kodex?sort=semver)](https://github.com/mkamranr/kodex/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555)](#installation)
@@ -46,6 +48,15 @@ with every action checked by a policy engine that lives outside the model.
 ## Installation
 
 Kodex needs **Python 3.11+** and **git**. [ripgrep](https://github.com/BurntSushi/ripgrep) is recommended for fast search.
+
+**From a release.** Download the wheel from the [latest release](https://github.com/mkamranr/kodex/releases/latest):
+
+```bash
+pip install kodex-0.1.0-py3-none-any.whl
+kodex doctor                       # checks the installation
+```
+
+**From source:**
 
 ```bash
 git clone https://github.com/mkamranr/kodex.git
@@ -89,9 +100,11 @@ The desktop app is a native front end to the same runtime. It shows a live timel
 <img src="docs/assets/screenshot-approval.png" alt="Approval dock asking before a command runs" width="820">
 </div>
 
+Installers for Windows, macOS and Linux are attached to each [release](https://github.com/mkamranr/kodex/releases/latest). The app runs the `kodex` command from your `PATH`, so install the Python package first.
+
 ```bash
 kodex desktop                                       # browser mode, no native install
-cd apps/desktop && npm ci && npm run tauri build    # native app (requires Rust)
+cd apps/desktop && npm ci && npm run tauri build    # build the native app yourself (requires Rust)
 ```
 
 ## Permission profiles
@@ -120,6 +133,7 @@ providers:
       - id: local-coder
         model_name: Qwen/Qwen3-Coder-30B-A3B-Instruct
         context_window: 65536
+        thinking: low                  # reasoning models: off | low | medium | high
 execution:
   permission_profile: ask
   trusted_commands: ["npm test", "dotnet build"]

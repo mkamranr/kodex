@@ -267,7 +267,11 @@ def test_cancel_stops_every_child_agent_and_cleans_up(harness, shop):
 
     async def scenario():
         job = asyncio.ensure_future(s.run("slow", team=True))
-        await asyncio.sleep(0.6)
+        # Wait until both agents run (creating their git worktrees is slow on Windows), then cancel.
+        for _ in range(200):
+            if len(s.children) == 2:
+                break
+            await asyncio.sleep(0.05)
         assert len(s.children) == 2
         s.cancel()
         return await asyncio.wait_for(job, 10)
