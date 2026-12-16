@@ -52,7 +52,7 @@ Kodex needs **Python 3.11+** and **git**. [ripgrep](https://github.com/BurntSush
 **From a release.** Download the wheel from the [latest release](https://github.com/mkamranr/kodex/releases/latest):
 
 ```bash
-pip install kodex-0.1.0-py3-none-any.whl
+pip install kodex-0.1.1-py3-none-any.whl
 kodex doctor                       # checks the installation
 ```
 
